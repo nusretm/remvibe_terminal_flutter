@@ -4,11 +4,13 @@ publish_to: none
 version: 0.1.0+1
 
 environment:
-  sdk: '>=3.10.0 <4.0.0'
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: 1.0.0
   remvibe_terminal_flutter:
     path: ..
   remvibe_terminal:

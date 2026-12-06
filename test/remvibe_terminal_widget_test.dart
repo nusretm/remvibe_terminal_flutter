@@ -1,6 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:xterm2/xterm.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remvibe_terminal/remvibe_terminal.dart';
 import 'package:remvibe_terminal_flutter/remvibe_terminal_flutter.dart';
@@ -103,6 +106,44 @@ Widget _harness(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('right-click paste confirmation works in material_ui app',
+      (tester) async {
+    final handler = _FakeHandler('paste');
+    final errors = <Object>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') return {'text': 'echo hello'};
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(_harness(RemVibeTerminalWidget(
+      handler: handler,
+      autofocus: false,
+      onError: errors.add,
+    )));
+    final terminal = find.byType(TerminalView);
+    expect(terminal, findsOneWidget);
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton,
+    );
+    await gesture.down(tester.getCenter(terminal));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(errors, isEmpty);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Paste into terminal?'), findsOneWidget);
+    expect(handler.inputCalls, 0);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Paste into terminal?'), findsNothing);
+    expect(handler.inputCalls, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('two independent viewers on one PTY unregister separately',
       (tester) async {
     final handler = _FakeHandler('one');
