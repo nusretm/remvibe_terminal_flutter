@@ -1,3 +1,9 @@
+## UC-NET.02 — host-owned paste confirmation (2026-12-06)
+
+Operator requests the standard RemVibe UI dialog for paste. Add optional `onConfirmPaste(BuildContext, String)` to the reusable viewer so consuming applications provide their own confirmation UI without adding a dependency on remvibe_flutter_ui. Preserve the default standalone confirmation, exact clipboard text, cancellation, and read-only checks before/during paste. Product Console supplies RemVibeUIDialogQuestion. Source implemented; Windows confirmation pending.
+
+---
+
 ## UC-NET.02 integration — Material UI paste dialog correction (2026-12-06)
 
 Operator reports empty clipboard shows the expected status, but nonempty clipboard right-click fails with "No MaterialLocalizations found" inside the Update Center Console. Console's RemVibeUIApp uses standalone material_ui 1.0.0 while the Terminal widget used legacy flutter/material.dart, whose dialog expects a different MaterialLocalizations type. Align the reusable terminal viewer, widget test harness and demo app with the product's material_ui 1.0.0 dependency; use flutter/widgets.dart in scrollback code that needs only framework primitives. Keep explicit paste confirmation, selection, keyboard, PTY and networking semantics unchanged. Raise package/example SDK minima to match the standalone dependency. Add a focused nonempty-clipboard right-click/cancel widget regression test. Source correction only; Windows Flutter analyze/test and actual Console paste acceptance pending.

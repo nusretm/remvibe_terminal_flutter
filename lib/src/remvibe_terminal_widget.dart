@@ -25,6 +25,7 @@ class RemVibeTerminalWidget extends StatefulWidget {
     this.showToolbar = true,
     this.onError,
     this.onExit,
+    this.onConfirmPaste,
     this.leadingToolbarActions = const [],
     this.trailingToolbarActions = const [],
   });
@@ -46,6 +47,11 @@ class RemVibeTerminalWidget extends StatefulWidget {
   final List<Widget> trailingToolbarActions;
   final void Function(Object error)? onError;
   final void Function(int? exitCode)? onExit;
+
+  /// Optional host-owned confirmation UI. Receives the exact clipboard text.
+  /// Only true permits paste; null/false dismisses it. The standalone viewer
+  /// otherwise uses its own Material confirmation dialog.
+  final Future<bool?> Function(BuildContext context, String text)? onConfirmPaste;
 
   @override
   State<RemVibeTerminalWidget> createState() => _RemVibeTerminalWidgetState();
@@ -225,59 +231,20 @@ class _RemVibeTerminalWidgetState extends State<RemVibeTerminalWidget> {
         return;
       }
 
-      final lines = RegExp(r'\r\n|\n|\r').allMatches(text).length + 1;
-      final preview = text.length > 420
-          ? '${text.substring(0, 420)}…'
-          : text;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Paste into terminal?'),
-          content: SizedBox(
-            width: 520,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${text.runes.length} characters, $lines line(s). '
-                  'Newlines may execute commands.',
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 220),
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      preview,
-                      style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Paste'),
-            ),
-          ],
-        ),
-      );
+      final confirm = widget.onConfirmPaste;
+      final approved = await (confirm == null
+          ? _confirmClipboardPaste(text)
+          : confirm(context, text));
 
-      if (approved != true || !mounted || _detached || _cancelPaste) return;
+      if (approved != true || !mounted || _detached || _cancelPaste || widget.readOnly) return;
       await _inputQueue;
-      if (!mounted || _detached || _cancelPaste) return;
+      if (!mounted || _detached || _cancelPaste || widget.readOnly) return;
 
       _setStatus('Pasting characters...');
       final session = widget.handler;
       final count = await sendTerminalClipboardText(
         text: text,
-        isSessionCurrent: () => mounted && !_detached && !_cancelPaste,
+        isSessionCurrent: () => mounted && !_detached && !_cancelPaste && !widget.readOnly,
         send: (character) => session.input(utf8.encode(character)),
       );
       if (mounted && !_detached) {
@@ -288,6 +255,53 @@ class _RemVibeTerminalWidgetState extends State<RemVibeTerminalWidget> {
     } finally {
       if (mounted) setState(() => _pasting = false);
     }
+  }
+
+  Future<bool?> _confirmClipboardPaste(String text) {
+    final lines = RegExp(r'\r\n|\n|\r').allMatches(text).length + 1;
+    final preview = text.length > 420
+        ? '${text.substring(0, 420)}…'
+        : text;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Paste into terminal?'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${text.runes.length} characters, $lines line(s). '
+                'Newlines may execute commands.',
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    preview,
+                    style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Paste'),
+          ),
+        ],
+      ),
+    );
+
   }
 
   @override
