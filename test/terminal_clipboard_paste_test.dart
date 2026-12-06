@@ -1,17 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remvibe_terminal_flutter/src/terminal_clipboard_paste.dart';
 
 void main() {
-  test('preserves Unicode while sending each scalar separately', () async {
+  test('ordinary Unicode paste is a single write', () async {
     final calls = <String>[];
     final count = await sendTerminalClipboardText(
       text: 'a😀é',
-      send: (character) { calls.add(character); return null; },
+      send: (block) { calls.add(block); return null; },
       isSessionCurrent: () => true,
-      characterDelay: Duration.zero,
-      newlineDelay: Duration.zero,
     );
-    expect(calls, ['a', '😀', 'é']);
+    expect(calls, ['a😀é']);
     expect(count, 3);
   });
 
@@ -19,39 +19,54 @@ void main() {
     final calls = <String>[];
     final count = await sendTerminalClipboardText(
       text: 'one\r\ntwo\nthree\rfour',
-      send: (character) { calls.add(character); return null; },
+      send: (block) { calls.add(block); return null; },
       isSessionCurrent: () => true,
-      characterDelay: Duration.zero,
-      newlineDelay: Duration.zero,
     );
-    expect(calls.join(), 'one\rtwo\rthree\rfour');
-    expect(calls.where((char) => char == '\r').length, 3);
-    expect(count, calls.length);
+    expect(calls, ['one\rtwo\rthree\rfour']);
+    expect(count, calls.single.runes.length);
   });
 
-  test('stops sending if the terminal session is replaced', () async {
+  test('large paste has ordered blocks and never splits a Unicode scalar', () async {
+    final text = List.filled(3000, 'a😀é').join();
+    final calls = <String>[];
+    final count = await sendTerminalClipboardText(
+      text: text,
+      send: (block) async { calls.add(block); },
+      isSessionCurrent: () => true,
+    );
+    expect(calls.length, greaterThan(1));
+    expect(calls.every((block) => utf8.encode(block).length <= 4096), isTrue);
+    expect(calls.join(), text);
+    expect(count, text.runes.length);
+  });
+
+  test('stops between blocks when the terminal session changes', () async {
     final calls = <String>[];
     await expectLater(
       sendTerminalClipboardText(
-        text: 'abcdefgh',
-        send: (character) { calls.add(character); return null; },
-        isSessionCurrent: () => calls.length < 2,
-        characterDelay: Duration.zero,
-        newlineDelay: Duration.zero,
+        text: 'abcdefghijkl',
+        send: (block) async { calls.add(block); },
+        isSessionCurrent: () => calls.isEmpty,
+        maximumBlockBytes: 4,
       ),
-      throwsA(isA<StateError>()),
+      throwsStateError,
     );
-    expect(calls, ['a', 'b']);
+    expect(calls, ['abcd']);
   });
 
-  test('rejects invalid delays before sending anything', () async {
+  test('no write for empty text or invalid block capacity', () async {
     final calls = <String>[];
+    expect(await sendTerminalClipboardText(
+      text: '',
+      send: (block) { calls.add(block); return null; },
+      isSessionCurrent: () => true,
+    ), 0);
     await expectLater(
       sendTerminalClipboardText(
         text: 'hello',
-        send: (character) { calls.add(character); return null; },
+        send: (block) { calls.add(block); return null; },
         isSessionCurrent: () => true,
-        characterDelay: const Duration(milliseconds: -1),
+        maximumBlockBytes: 3,
       ),
       throwsArgumentError,
     );

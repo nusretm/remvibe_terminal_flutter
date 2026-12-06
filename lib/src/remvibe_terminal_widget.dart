@@ -201,7 +201,7 @@ class _RemVibeTerminalWidgetState extends State<RemVibeTerminalWidget> {
     final bytes = utf8.encode(text);
     // Keep async remote input operations in their original keyboard order.
     _inputQueue = _inputQueue.then((_) async {
-      if (!mounted || _detached || _pasting || widget.readOnly) return;
+      if (!mounted || _detached || widget.readOnly) return;
       await session.input(bytes);
     }).catchError((Object error, StackTrace trace) {
       _reportError(error);
@@ -245,7 +245,7 @@ class _RemVibeTerminalWidgetState extends State<RemVibeTerminalWidget> {
       final count = await sendTerminalClipboardText(
         text: text,
         isSessionCurrent: () => mounted && !_detached && !_cancelPaste && !widget.readOnly,
-        send: (character) => session.input(utf8.encode(character)),
+        send: (block) => session.input(utf8.encode(block)),
       );
       if (mounted && !_detached) {
         _setStatus('Pasted $count characters');

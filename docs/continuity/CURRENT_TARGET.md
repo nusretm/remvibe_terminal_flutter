@@ -1,3 +1,9 @@
+## UC-NET.02 — clipboard paste batching (2026-12-06)
+
+Operator confirms standard RemVibe paste dialog and reports Ctrl+V immediate but right-click-confirmed paste visibly slow. Existing helper wrote one Unicode scalar per awaited Request with artificial 3 ms character / 35 ms newline delays. Replace with ordered UTF-8-safe blocks up to 4096 bytes, normally one write, no artificial delays. Preserve CRLF/LF/CR normalization, explicit confirmation, exact text and session/control checks between blocks; preserve already queued keyboard input before approved paste. Ctrl+V behavior unchanged. Focused helper tests updated; Windows analyzer and product validation pending. No changes to Networking, PTY engine or Console source.
+
+---
+
 ## UC-NET.02 — host-owned paste confirmation (2026-12-06)
 
 Operator requests the standard RemVibe UI dialog for paste. Add optional `onConfirmPaste(BuildContext, String)` to the reusable viewer so consuming applications provide their own confirmation UI without adding a dependency on remvibe_flutter_ui. Preserve the default standalone confirmation, exact clipboard text, cancellation, and read-only checks before/during paste. Product Console supplies RemVibeUIDialogQuestion. Source implemented; Windows confirmation pending.
